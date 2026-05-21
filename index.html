@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administración</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            background: linear-gradient(135deg, #fce7f3 0%, #ffffff 100%); 
+            font-family: 'Outfit', sans-serif; 
+            min-height: 100vh; 
+        }
+        .card { 
+            background: rgba(255, 255, 255, 0.8); 
+            backdrop-filter: blur(10px);
+            border: 2px solid #fbcfe8;
+            border-radius: 2rem; 
+            box-shadow: 0 10px 25px -5px rgba(219, 39, 119, 0.1); 
+        }
+        .fem-border { border-left: 12px solid #db2777; }
+        .masc-border { border-left: 12px solid #e11d48; }
+        .progress-circle { 
+            background: conic-gradient(#db2777 var(--p, 0%), #fce7f3 0);
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; color: #db2777;
+        }
+    </style>
+</head>
+<body class="pb-20">
+
+    <div class="bg-white/60 backdrop-blur-md p-4 shadow-sm sticky top-0 z-50">
+        <h1 class="text-2xl font-bold text-center text-pink-600 mb-4 tracking-wider">ADMINISTRACIÓN</h1>
+        <div class="flex bg-pink-100 rounded-full p-1">
+            <button id="btn-inq" onclick="show('inq')" class="flex-1 py-2 rounded-full font-bold bg-white text-pink-600 shadow-sm">Inquilinos</button>
+            <button id="btn-est" onclick="show('est')" class="flex-1 py-2 rounded-full font-bold text-pink-400">Estadísticas</button>
+        </div>
+    </div>
+
+    <div id="sect-inq" class="p-4 space-y-4">
+        <input type="text" placeholder="🔍 Buscar nombre..." oninput="filtrar(this.value)" class="w-full p-4 rounded-3xl border-2 border-pink-200 bg-white/50 focus:border-pink-500 outline-none">
+        <div id="lista" class="space-y-4"></div>
+    </div>
+
+    <div id="sect-est" class="hidden p-6 space-y-8">
+        <div class="grid grid-cols-2 gap-4">
+            <div class="card p-6 flex flex-col items-center">
+                <div id="circle-buen" class="progress-circle w-24 h-24 mb-3 border-4 border-white">0%</div>
+                <p class="text-[10px] font-bold text-pink-600 uppercase">Pagan en fecha</p>
+            </div>
+            <div class="card p-6 flex flex-col items-center">
+                <div id="circle-malo" class="progress-circle w-24 h-24 mb-3 border-4 border-white" style="background: conic-gradient(#e11d48 var(--p, 0%), #fce7f3 0);">0%</div>
+                <p class="text-[10px] font-bold text-red-600 uppercase">No pagan</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let data = JSON.parse(localStorage.getItem('adminData')) || Array(20).fill(0).map((_,i)=>({
+            id:i, nombre:'', gen:'Masculino', alq:0, luz:0, est:'Pendiente', venc:5
+        }));
+
+        function show(tab) {
+            document.getElementById('sect-inq').classList.toggle('hidden', tab !== 'inq');
+            document.getElementById('sect-est').classList.toggle('hidden', tab !== 'est');
+            if(tab === 'est') actualizarStats();
+        }
+
+        function format(num) { return new Intl.NumberFormat('es-PY').format(num) + ' Gs'; }
+
+        function render(lista = data) {
+            const now = new Date();
+            document.getElementById('lista').innerHTML = lista.map(i => {
+                const multa = (i.est !== 'Pagado' && now.getDate() > i.venc) ? (now.getDate() - i.venc) * 10000 : 0;
+                const total = Number(i.alq) + Number(i.luz) + multa;
+                return `
+                <div class="card p-6 ${i.gen==='Femenino' ? 'fem-border' : 'masc-border'}">
+                    <input class="w-full text-lg font-bold mb-3 bg-transparent border-b border-pink-200" value="${i.nombre}" placeholder="Nombre" onchange="save(${i.id}, 'nombre', this.value)">
+                    <div class="grid grid-cols-2 gap-2 text-xs mb-3">
+                        <select onchange="save(${i.id}, 'gen', this.value)" class="p-2 bg-pink-50 rounded-xl font-bold text-pink-600"><option ${i.gen=='Masculino'?'selected':''}>Masculino</option><option ${i.gen=='Femenino'?'selected':''}>Femenino</option></select>
+                        <select onchange="save(${i.id}, 'venc', this.value)" class="p-2 bg-pink-50 rounded-xl font-bold text-pink-600">${[...Array(31)].map((_,x)=>`<option value="${x+1}" ${i.venc==x+1?'selected':''}>Vence ${x+1}</option>`).join('')}</select>
+                    </div>
+                    <div class="space-y-1 mb-2">
+                        <label class="text-[9px] font-bold text-pink-400">ALQUILER</label>
+                        <input type="number" value="${i.alq}" onchange="save(${i.id}, 'alq', this.value)" class="w-full p-2 bg-white border border-pink-100 rounded-xl text-green-600 font-bold">
+                        <label class="text-[9px] font-bold text-pink-400">CONSUMO LUZ</label>
+                        <input type="number" value="${i.luz}" onchange="save(${i.id}, 'luz', this.value)" class="w-full p-2 bg-white border border-pink-100 rounded-xl text-green-600 font-bold">
+                    </div>
+                    <div class="text-sm font-bold text-pink-800">Total: ${format(total)}</div>
+                    ${multa > 0 ? `<div class="text-[10px] font-bold text-red-600">Multa: ${format(multa)}</div>` : ''}
+                    <select class="w-full p-3 mt-3 rounded-full font-bold text-white text-center ${i.est=='Pagado'?'bg-green-500':i.est=='Atraso'?'bg-red-500':'bg-yellow-500'}" onchange="save(${i.id}, 'est', this.value)">
+                        <option ${i.est=='Pagado'?'selected':''}>Pagado</option><option ${i.est=='Pendiente'?'selected':''}>Pendiente</option><option ${i.est=='Atraso'?'selected':''}>Atraso</option>
+                    </select>
+                </div>`;
+            }).join('');
+        }
+
+        function actualizarStats() {
+            const pagados = data.filter(i => i.est === 'Pagado').length;
+            const p = (pagados / 20) * 100;
+            const circleBuen = document.getElementById('circle-buen');
+            const circleMalo = document.getElementById('circle-malo');
+            circleBuen.style.setProperty('--p', p + '%');
+            circleBuen.innerText = p + '%';
+            circleMalo.style.setProperty('--p', (100 - p) + '%');
+            circleMalo.innerText = (100 - p) + '%';
+        }
+
+        function save(id, key, val) { data[id][key] = val; localStorage.setItem('adminData', JSON.stringify(data)); render(); }
+        render();
+    </script>
+</body>
+</html>
